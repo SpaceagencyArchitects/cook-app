@@ -75,10 +75,18 @@ function show(it){
   renderList();
 }
 
-/* one ingredient a line, so pasting into Reminders makes one item each; ticked ones are left out */
+/* copied as a real list (HTML) with plain lines as fallback, so Reminders makes one item each; ticked ones are left out */
 function shop(){
-  var text=Array.prototype.map.call(document.querySelectorAll("li.ing:not(.done)"),function(li){return li.textContent}).join("\n");
-  navigator.clipboard.writeText(text).then(function(){$("msg").textContent="Copied. Paste into Reminders."},function(){$("msg").textContent="Copy was blocked."});
+  var items=Array.prototype.map.call(document.querySelectorAll("li.ing:not(.done)"),function(li){return li.textContent.trim()});
+  var text=items.join("\n");
+  var html="<ul>"+items.map(function(t){return "<li>"+t.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</li>"}).join("")+"</ul>";
+  var done=function(){$("msg").textContent="Copied. Paste into Reminders."},fail=function(){$("msg").textContent="Copy was blocked."};
+  var plain=function(){navigator.clipboard.writeText(text).then(done,fail)};
+  if(!window.ClipboardItem)return plain();
+  navigator.clipboard.write([new ClipboardItem({
+    "text/html":new Blob([html],{type:"text/html"}),
+    "text/plain":new Blob([text],{type:"text/plain"})
+  })]).then(done,plain);
 }
 function wake(){
   if(lock){lock.release();lock=null;$("wake").setAttribute("aria-pressed","false");return}
