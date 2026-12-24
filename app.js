@@ -1,7 +1,7 @@
 (function(){
 var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-var items=[],tag=null,factor=1,cur=null,lock=null,urls=[];
+var thumbs={},items=[],tag=null,factor=1,cur=null,lock=null,urls=[];
 
 /* scale the quantity at the start of an ingredient line: 2, 1.5, 1/2, 1 1/2, ½, 2-3 */
 var FR={"¼":.25,"½":.5,"¾":.75,"⅓":1/3,"⅔":2/3};
@@ -18,17 +18,24 @@ function scale(text){
   return text.replace(LEAD,function(m,a,range,b){return nice(val(a)*factor)+(b?"–"+nice(val(b)*factor):"")});
 }
 
+function thumb(k){return thumbs[k]||(thumbs[k]=BOOK.blob(k).then(function(b){return b?URL.createObjectURL(b):""}))}
+function fill(el){el.querySelectorAll("img[data-img]").forEach(function(i){thumb(i.dataset.img).then(function(u){if(u)i.src=u})})}
+var BOOKS='<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M7 12h8v26H7zM15 18h9v20h-9zM24 9h8v29h-8zM32 14l7-1 4 25-7 1z"/></svg>';
 function renderList(){
   var toks=$("q").value.toLowerCase().split(/\s+/).filter(Boolean);
   var rows=items.filter(function(it){
     if(tag&&it.tags.indexOf(tag)<0)return false;
     var hay=(it.t+" "+it.tags.join(" ")+" "+it.b).toLowerCase();
-    return toks.every(function(t){return hay.indexOf(t)>-1});
+    return toks.every(function(t){return (hay+" "+(it.summary+" "+it.source).toLowerCase()).indexOf(t)>-1});
   }).sort(function(a,b){return a.t.localeCompare(b.t)});
   $("list").innerHTML=rows.length?rows.map(function(it){
-    var sub=[it.time,it.serves?"serves "+it.serves:""].filter(Boolean).join(" · ");
-    return '<button type="button" class="row" data-id="'+esc(it.id)+'"'+(cur===it?' aria-current="true"':"")+'><span class="t">'+esc(it.t)+'</span><span class="s">'+esc(sub)+'</span></button>';
+    var meta=[it.time,it.tags.join(", "),it.source.replace(/^https?:\/\/(www\.)?/,"").split("/")[0]].filter(Boolean).join("  |  ");
+    return '<button type="button" class="row card" data-id="'+esc(it.id)+'"'+(cur===it?' aria-current="true"':"")+'>'
+      +'<span class="pic">'+(it.img?'<img alt="" data-img="'+esc(it.img)+'">':BOOKS)+'</span><span class="txt"><span class="t">'+esc(it.t)+'</span>'
+      +'<span class="m">'+esc(meta)+'</span><span class="s">'+esc(it.summary)+'</span></span></button>';
   }).join(""):'<div class="empty">Nothing here.</div>';
+  fill($("list"));
+  $("count").textContent=rows.length+(rows.length===1?" recipe":" recipes");
   var all={};items.forEach(function(it){it.tags.forEach(function(t){all[t]=1})});
   $("tags").innerHTML=Object.keys(all).sort().map(function(t){return '<button type="button" class="chip" data-tag="'+esc(t)+'" aria-pressed="'+(tag===t)+'">'+esc(t)+'</button>'}).join("");
 }
@@ -36,14 +43,15 @@ function renderList(){
 function show(it){
   cur=it;
   var meta=[it.time,it.serves?"Serves "+nice(parseFloat(it.serves)*factor||0):""].filter(Boolean).join(" · ");
-  $("main").innerHTML='<article class="note"><a class="btn back" href="#">← Recipes</a><h1 class="title">'+esc(it.t)+'</h1>'
+  $("main").innerHTML='<article class="note"><a class="btn back" href="#">← Recipes</a>'+(it.img?'<img class="hero" alt="" data-img="'+esc(it.img)+'">':"")+'<h1 class="title">'+esc(it.t)+'</h1>'
    +'<div class="kicker">'+esc(meta)+'</div>'
    +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
    +('wakeLock' in navigator?'<button type="button" class="btn" id="wake" aria-pressed="'+!!lock+'">Screen on</button>':"")
    +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><span class="msg" id="msg" role="status"></span></div>'
    +'<div class="body" id="body"></div>'
    +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
-  var frag=DOMPurify.sanitize(marked.parse(it.b,{gfm:true}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:["style","form","input","button","iframe","video","audio","source"],FORBID_ATTR:["style","id","srcset","data-id","data-tag","data-f"],ALLOW_UNKNOWN_PROTOCOLS:true});
+  fill($("main"));
+  var frag=DOMPurify.sanitize(marked.parse(it.b,{gfm:true}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:["style","form","input","button","iframe","video","audio","source"],FORBID_ATTR:["style","id","srcset","data-img","data-id","data-tag","data-f"],ALLOW_UNKNOWN_PROTOCOLS:true});
   urls.forEach(URL.revokeObjectURL);urls=[];
   frag.querySelectorAll("img").forEach(function(img){
     var src=img.getAttribute("src")||"";

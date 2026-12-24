@@ -62,7 +62,7 @@ function sync(status){
   status("Checking GitHub…");
   return get("meta","snap").then(function(s){old=s;return api("/commits/"+BRANCH)}).then(function(c){
     head=c;
-    if(old&&old.sha===c.sha)return {snap:old,changed:false};
+    if(old&&old.v===2&&old.sha===c.sha)return {snap:old,changed:false};
     return api("/git/trees/"+c.commit.tree.sha+"?recursive=1").then(function(t){
       if(t.truncated)throw new Error("The repository listing was cut short, so nothing was changed.");
       t.tree.forEach(function(e){
@@ -82,7 +82,7 @@ function sync(status){
     }).then(function(items){
       var imgs=Object.keys(images).map(function(p){return images[p]});
       return download(imgs,status,"photos").then(function(){
-        var snap={sha:head.sha,items:items,images:images,date:"Updated "+new Date(head.commit.committer.date).toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"})};
+        var snap={v:2,sha:head.sha,items:items,images:images,date:"Updated "+new Date(head.commit.committer.date).toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"})};
         var keep=new Set(wanted.map(function(p){return tree[p]}).concat(imgs));
         return put("meta","snap",snap).then(function(){
           return op("blobs","readwrite",function(o){o.getAllKeys().onsuccess=function(ev){ev.target.result.forEach(function(k){if(!keep.has(k))o.delete(k)})}});
@@ -108,7 +108,9 @@ function sync(status){
       return "!["+alt+"](images:"+tree[rel]+"."+type[1].toLowerCase()+")";
     });
     var id=p.slice(p.lastIndexOf("/")+1,-3);
-    return {id:id,t:String(h.title||id),serves:h.serves||"",time:h.time||"",source:h.source||"",
+    var img=String(h.image||"").normalize("NFC"),type=/\.(jpe?g|png|webp|gif)$/i.exec(img),key="";
+    if(type&&tree[img]){images[img]=tree[img];key=tree[img]+"."+type[1].toLowerCase()}
+    return {img:key,summary:String(h.summary||""),id:id,t:String(h.title||id),serves:h.serves||"",time:h.time||"",source:h.source||"",
       tags:Array.isArray(h.tags)?h.tags.map(String):[],b:body};
   }
 }
