@@ -47,7 +47,7 @@ function show(it){
    +'<div class="kicker">'+esc(meta)+'</div>'
    +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
    +('wakeLock' in navigator?'<button type="button" class="btn" id="wake" aria-pressed="'+!!lock+'">Screen on</button>':"")
-   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><button type="button" class="btn" id="share">Share link</button><span class="msg" id="msg" role="status"></span></div>'
+   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><button type="button" class="btn" id="share">Share PDF</button><span class="msg" id="msg" role="status"></span></div>'
    +'<div class="body" id="body"></div>'
    +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
   fill($("main"));
@@ -72,7 +72,7 @@ function show(it){
   });
   $("body").appendChild(frag);
   $("app").classList.add("reading");
-  makeLink(it);
+  loadPhoto(it);
   renderList();
 }
 
@@ -89,22 +89,26 @@ function shop(){
     "text/plain":new Blob([text],{type:"text/plain"})
   })]).then(done,plain);
 }
-/* the link carries the recipe itself (not the photo), so the book stays private; made ahead so the share sheet opens on the tap */
-var link="";
-function makeLink(it){
-  link="";if(!window.CompressionStream)return;
-  var data=JSON.stringify({t:it.t,time:it.time,serves:it.serves,source:it.source,b:it.b.replace(/!\[[^\]]*\]\([^)]*\)/g,"").trim()});
-  new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer().then(function(buf){
-    if(cur!==it)return;
-    var bin="";new Uint8Array(buf).forEach(function(c){bin+=String.fromCharCode(c)});
-    link=new URL("share.html",location.href).href.split("#")[0]+"#"+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-  });
+/* the recipe as it is on screen (scale included), shared as a PDF; the photo is loaded ahead so the share sheet opens on the tap */
+var photo=null;
+function loadPhoto(it){
+  photo=null;if(!it.img)return;
+  thumb(it.img).then(function(u){if(u&&cur===it){var i=new Image();i.onload=function(){if(cur===it)photo=i};i.src=u}});
 }
 function share(){
-  if(!link){$("msg").textContent="Link isn't ready. Try again.";return}
-  var copy=function(){navigator.clipboard.writeText(link).then(function(){$("msg").textContent="Link copied."},function(){$("msg").textContent="Copy was blocked."})};
-  if(!navigator.share)return copy();
-  navigator.share({title:cur.t,url:link}).catch(function(e){if(e.name!=="AbortError")copy()});
+  var blocks=[];
+  Array.prototype.forEach.call($("body").children,function(el){
+    if(/^H[1-6]$/.test(el.tagName))blocks.push({type:"head",level:+el.tagName[1],text:el.textContent});
+    else if(el.tagName==="UL"||el.tagName==="OL")blocks.push({type:"list",ordered:el.tagName==="OL",items:Array.prototype.map.call(el.children,function(li){return li.textContent})});
+    else if(el.textContent.trim())blocks.push({type:"text",text:el.textContent});
+  });
+  var meta=[cur.time,cur.serves?"Serves "+nice(parseFloat(cur.serves)*factor||0):""].filter(Boolean).join(" · ");
+  var blob=recipePdf({title:cur.t,meta:meta,photo:photo,blocks:blocks,source:cur.source});
+  var name=(cur.t.replace(/[^\p{L}\p{N} ._-]+/gu,"").trim()||"Recipe")+".pdf";
+  var save=function(){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();$("msg").textContent="PDF saved."};
+  var file=new File([blob],name,{type:"application/pdf"});
+  if(!navigator.canShare||!navigator.canShare({files:[file]}))return save();
+  navigator.share({files:[file]}).catch(function(e){if(e.name!=="AbortError")save()});
 }
 function wake(){
   if(lock){lock.release();lock=null;$("wake").setAttribute("aria-pressed","false");return}
