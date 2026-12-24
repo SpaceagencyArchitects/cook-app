@@ -47,6 +47,13 @@ function icon(id,label,path,extra){
 var SUN="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19";
 var CART="M3 4h2.5l2.2 11h10.6l2-8H6.5M9.5 19.5h.01M17 19.5h.01";
 var SHARE="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2";
+var ASK="M4 5h16v11H11l-5 4v-4H4zM12 7.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z";
+/* a pointer to this recipe's file, to paste into Claude */
+function ask(){
+  var path=/^recipes\/.*\.md$/.test(cur.id)?cur.id:"recipes/"+cur.id.replace(/\.md$/,"")+".md";
+  var text="Recipe \""+cur.t+"\" (SpaceagencyArchitects/recipes, "+path+"): ";
+  navigator.clipboard.writeText(text).then(function(){$("msg").textContent="Copied. Paste into Claude."},function(){$("msg").textContent="Copy was blocked."});
+}
 function show(it){
   cur=it;
   var meta=[it.time,it.serves?"Serves "+nice(parseFloat(it.serves)*factor||0):""].filter(Boolean).join(" · ");
@@ -54,7 +61,7 @@ function show(it){
    +'<div class="kicker">'+esc(meta)+'</div>'
    +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
    +('wakeLock' in navigator?icon("wake","Keep screen on",SUN):"")
-   +icon("shop","Copy shopping list",CART)+icon("share","Share as PDF",SHARE)+'<span class="msg" id="msg" role="status"></span></div>'
+   +icon("shop","Copy shopping list",CART)+icon("share","Share as PDF",SHARE)+icon("ask","Copy for Claude",ASK)+'<span class="msg" id="msg" role="status"></span></div>'
    +'<div class="body" id="body"></div>'
    +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
   fill($("main"));
@@ -143,6 +150,7 @@ document.addEventListener("click",function(e){
   }
   else if(t.id==="shop")shop();
   else if(t.id==="share")share();
+  else if(t.id==="ask")ask();
   else if(t.id==="wake")wake();
   else if(t.tagName==="LI"&&t.closest(".tick"))t.classList.toggle("done");
 });
