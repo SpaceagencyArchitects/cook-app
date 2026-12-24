@@ -40,14 +40,21 @@ function renderList(){
   $("tags").innerHTML=Object.keys(all).sort().map(function(t){return '<button type="button" class="chip" data-tag="'+esc(t)+'" aria-pressed="'+(tag===t)+'">'+esc(t)+'</button>'}).join("");
 }
 
+function icon(id,label,path,extra){
+  return '<button type="button" class="btn ic'+(extra||"")+'" id="'+id+'" aria-label="'+label+'" title="'+label+'"'+(id==="wake"?' aria-pressed="'+!!lock+'"':"")+'>'
+    +'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg></button>';
+}
+var SUN="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19";
+var CART="M3 4h2.5l2.2 11h10.6l2-8H6.5M9.5 19.5h.01M17 19.5h.01";
+var SHARE="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2";
 function show(it){
   cur=it;
   var meta=[it.time,it.serves?"Serves "+nice(parseFloat(it.serves)*factor||0):""].filter(Boolean).join(" · ");
   $("main").innerHTML='<article class="note"><a class="btn back" href="#">← Recipes</a>'+(it.img?'<img class="hero" alt="" data-img="'+esc(it.img)+'">':"")+'<h1 class="title">'+esc(it.t)+'</h1>'
    +'<div class="kicker">'+esc(meta)+'</div>'
    +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
-   +('wakeLock' in navigator?'<button type="button" class="btn" id="wake" aria-pressed="'+!!lock+'">Screen on</button>':"")
-   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><button type="button" class="btn" id="share">Share PDF</button><span class="msg" id="msg" role="status"></span></div>'
+   +('wakeLock' in navigator?icon("wake","Keep screen on",SUN):"")
+   +icon("shop","Copy shopping list",CART)+icon("share","Share as PDF",SHARE)+'<span class="msg" id="msg" role="status"></span></div>'
    +'<div class="body" id="body"></div>'
    +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
   fill($("main"));

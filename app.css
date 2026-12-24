@@ -179,3 +179,6 @@ body{font-family:"KMR Waldenburg Buch Halbschmal",var(--ui)}
 /* a shared recipe: one page that scrolls */
 body:has(.shared){overflow:auto;height:auto;position:static}
 .shared{max-width:680px;margin:0 auto;padding:20px 16px}
+
+/* icon buttons */
+.btn.ic{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;padding:6px 10px}
