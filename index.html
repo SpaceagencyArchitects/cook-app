@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cook">
+<title>Cook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<form class="setup" id="setup" hidden>
+<h1>Cook</h1>
+<p>Paste the recipe access token. It stays on this device.</p>
+<label for="tok">Token</label>
+<input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+<button class="btn primary" type="submit">Download recipes</button>
+<p class="msg" id="setupMsg" role="status"></p>
+</form>
+<div class="app" id="app" hidden>
+<aside class="side" aria-label="Recipes">
+<div class="head">
+<h1>Recipes</h1>
+<input class="search" id="q" type="search" placeholder="Search name or ingredient" autocomplete="off" aria-label="Search">
+<div class="tags" id="tags"></div>
+</div>
+<div class="notice" id="notice" hidden></div>
+<div class="list" id="list"></div>
+<div class="foot"><button type="button" class="btn" id="updBtn">Refresh</button><span id="status" role="status"></span><button type="button" class="btn" id="outBtn">Sign out</button></div>
+</aside>
+<main class="main" id="main"></main>
+</div>
+<script src="marked.min.js"></script>
+<script src="purify.min.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

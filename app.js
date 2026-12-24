@@ -1,0 +1,128 @@
+(function(){
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var items=[],tag=null,factor=1,cur=null,lock=null,urls=[];
+
+/* scale the quantity at the start of an ingredient line: 2, 1.5, 1/2, 1 1/2, ½, 2-3 */
+var FR={"¼":.25,"½":.5,"¾":.75,"⅓":1/3,"⅔":2/3};
+var NUM="(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+(?:\\.\\d+)?(?:\\s?[¼½¾⅓⅔])?|[¼½¾⅓⅔])";
+var LEAD=new RegExp("^("+NUM+")(\\s?[-–]\\s?("+NUM+"))?");
+function val(s){
+  return s.trim().split(/\s+|(?=[¼½¾⅓⅔])/).reduce(function(a,p){
+    if(FR[p])return a+FR[p];var f=p.split("/");return a+(f[1]?f[0]/f[1]:+p);
+  },0);
+}
+function nice(n){return String(Math.round(n*100)/100)}
+function scale(text){
+  if(factor===1)return text;
+  return text.replace(LEAD,function(m,a,range,b){return nice(val(a)*factor)+(b?"–"+nice(val(b)*factor):"")});
+}
+
+function renderList(){
+  var toks=$("q").value.toLowerCase().split(/\s+/).filter(Boolean);
+  var rows=items.filter(function(it){
+    if(tag&&it.tags.indexOf(tag)<0)return false;
+    var hay=(it.t+" "+it.tags.join(" ")+" "+it.b).toLowerCase();
+    return toks.every(function(t){return hay.indexOf(t)>-1});
+  }).sort(function(a,b){return a.t.localeCompare(b.t)});
+  $("list").innerHTML=rows.length?rows.map(function(it){
+    var sub=[it.time,it.serves?"serves "+it.serves:""].filter(Boolean).join(" · ");
+    return '<button type="button" class="row" data-id="'+esc(it.id)+'"'+(cur===it?' aria-current="true"':"")+'><span class="t">'+esc(it.t)+'</span><span class="s">'+esc(sub)+'</span></button>';
+  }).join(""):'<div class="empty">Nothing here.</div>';
+  var all={};items.forEach(function(it){it.tags.forEach(function(t){all[t]=1})});
+  $("tags").innerHTML=Object.keys(all).sort().map(function(t){return '<button type="button" class="chip" data-tag="'+esc(t)+'" aria-pressed="'+(tag===t)+'">'+esc(t)+'</button>'}).join("");
+}
+
+function show(it){
+  cur=it;
+  var meta=[it.time,it.serves?"Serves "+nice(parseFloat(it.serves)*factor||0):""].filter(Boolean).join(" · ");
+  $("main").innerHTML='<article class="note"><a class="btn back" href="#">← Recipes</a><h1 class="title">'+esc(it.t)+'</h1>'
+   +'<div class="kicker">'+esc(meta)+'</div>'
+   +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
+   +('wakeLock' in navigator?'<button type="button" class="btn" id="wake" aria-pressed="'+!!lock+'">Screen on</button>':"")
+   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><span class="msg" id="msg" role="status"></span></div>'
+   +'<div class="body" id="body"></div>'
+   +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
+  var frag=DOMPurify.sanitize(marked.parse(it.b,{gfm:true}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:["style","form","input","button","iframe","video","audio","source"],FORBID_ATTR:["style","id","srcset","data-id","data-tag","data-f"],ALLOW_UNKNOWN_PROTOCOLS:true});
+  urls.forEach(URL.revokeObjectURL);urls=[];
+  frag.querySelectorAll("img").forEach(function(img){
+    var src=img.getAttribute("src")||"";
+    if(src.indexOf("images:")!==0){img.remove();return}
+    img.removeAttribute("src");
+    BOOK.blob(src.slice(7)).then(function(b){if(b){var u=URL.createObjectURL(b);urls.push(u);img.src=u}});
+  });
+  frag.querySelectorAll("a[href]").forEach(function(a){
+    if(/^https?:/i.test(a.getAttribute("href"))){a.target="_blank";a.rel="noopener noreferrer"}else a.removeAttribute("href");
+  });
+  var section="";
+  Array.prototype.forEach.call(frag.children,function(el){
+    if(el.tagName==="H2"){section=el.textContent.trim().toLowerCase();return}
+    if(el.tagName!=="UL"&&el.tagName!=="OL")return;
+    if(section!=="ingredients"&&section!=="method")return;
+    el.classList.add("tick");
+    if(section==="ingredients")el.querySelectorAll("li").forEach(function(li){li.textContent=scale(li.textContent);li.classList.add("ing")});
+  });
+  $("body").appendChild(frag);
+  $("app").classList.add("reading");
+  renderList();
+}
+
+/* one ingredient a line, so pasting into Reminders makes one item each; ticked ones are left out */
+function shop(){
+  var text=Array.prototype.map.call(document.querySelectorAll("li.ing:not(.done)"),function(li){return li.textContent}).join("\n");
+  navigator.clipboard.writeText(text).then(function(){$("msg").textContent="Copied. Paste into Reminders."},function(){$("msg").textContent="Copy was blocked."});
+}
+function wake(){
+  if(lock){lock.release();lock=null;$("wake").setAttribute("aria-pressed","false");return}
+  navigator.wakeLock.request("screen").then(function(l){
+    lock=l;$("wake").setAttribute("aria-pressed","true");
+    l.addEventListener("release",function(){lock=null;var w=$("wake");if(w)w.setAttribute("aria-pressed","false")});
+  },function(){$("msg").textContent="Couldn't keep the screen on."});
+}
+
+function route(){
+  var id="";try{id=decodeURIComponent(location.hash.slice(1))}catch(e){}
+  var it=items.find(function(x){return x.id===id});
+  if(it){if(it!==cur)factor=1;show(it);$("main").scrollTop=0;return}
+  cur=null;$("app").classList.remove("reading");$("main").innerHTML='<div class="note"><p class="msg">Pick a recipe.</p></div>';renderList();
+}
+
+document.addEventListener("click",function(e){
+  var t=e.target.closest("button,li,a");if(!t)return;
+  if(t.matches(".row"))location.hash=encodeURIComponent(t.dataset.id);
+  else if(t.dataset.tag){tag=tag===t.dataset.tag?null:t.dataset.tag;renderList()}
+  else if(t.dataset.f){
+    var ticked=Array.prototype.map.call(document.querySelectorAll(".tick li"),function(li){return li.classList.contains("done")});
+    factor=+t.dataset.f;show(cur);
+    document.querySelectorAll(".tick li").forEach(function(li,i){li.classList.toggle("done",!!ticked[i])});
+  }
+  else if(t.id==="shop")shop();
+  else if(t.id==="wake")wake();
+  else if(t.tagName==="LI"&&t.closest(".tick"))t.classList.toggle("done");
+});
+$("q").addEventListener("input",renderList);
+window.addEventListener("hashchange",route);
+
+function use(snap){items=snap?snap.items:[];cur=null;route()}
+function screen(signedIn){$("setup").hidden=signedIn;$("app").hidden=!signedIn}
+function notice(m){$("notice").textContent=m||"";$("notice").hidden=!m}
+function update(){
+  notice("");
+  return BOOK.sync(function(m){$("status").textContent=m;$("setupMsg").textContent=m}).then(function(r){
+    $("status").textContent=r.snap.date;screen(true);if(r.changed||!items.length)use(r.snap);
+  }).catch(function(err){
+    $("status").textContent="";
+    if(items.length)notice(err.message);else{screen(false);$("setupMsg").textContent=err.message}
+  });
+}
+$("setup").addEventListener("submit",function(e){e.preventDefault();BOOK.setToken($("tok").value.trim());$("tok").value="";update()});
+$("updBtn").addEventListener("click",update);
+$("outBtn").addEventListener("click",function(){
+  if(!confirm("Remove the token and recipes from this device?"))return;
+  BOOK.wipe().then(function(){items=[];location.hash="";location.reload()});
+});
+
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+if(!BOOK.token())screen(false);
+else BOOK.snapshot().then(function(s){if(s){screen(true);use(s);$("status").textContent=s.date}update()});
+})();
