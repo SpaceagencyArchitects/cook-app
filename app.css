@@ -175,3 +175,7 @@ body{font-family:"KMR Waldenburg Buch Halbschmal",var(--ui)}
 .row.card .s{font-size:14.5px;margin-top:4px}
 .count{text-align:center;border-top:1px solid var(--line)}
 .hero{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:12px;margin-bottom:16px}
+
+/* a shared recipe: one page that scrolls */
+body:has(.shared){overflow:auto;height:auto;position:static}
+.shared{max-width:680px;margin:0 auto;padding:20px 16px}

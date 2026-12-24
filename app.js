@@ -47,7 +47,7 @@ function show(it){
    +'<div class="kicker">'+esc(meta)+'</div>'
    +'<div class="tools">'+[.5,1,2].map(function(f){return '<button type="button" class="btn" data-f="'+f+'" aria-pressed="'+(f===factor)+'">'+(f===.5?"½":f)+'×</button>'}).join("")
    +('wakeLock' in navigator?'<button type="button" class="btn" id="wake" aria-pressed="'+!!lock+'">Screen on</button>':"")
-   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><span class="msg" id="msg" role="status"></span></div>'
+   +'<button type="button" class="btn primary" id="shop">Copy shopping list</button><button type="button" class="btn" id="share">Share link</button><span class="msg" id="msg" role="status"></span></div>'
    +'<div class="body" id="body"></div>'
    +(it.source?'<p class="path">Source: '+esc(it.source)+'</p>':"")+'</article>';
   fill($("main"));
@@ -72,6 +72,7 @@ function show(it){
   });
   $("body").appendChild(frag);
   $("app").classList.add("reading");
+  makeLink(it);
   renderList();
 }
 
@@ -87,6 +88,23 @@ function shop(){
     "text/html":new Blob([html],{type:"text/html"}),
     "text/plain":new Blob([text],{type:"text/plain"})
   })]).then(done,plain);
+}
+/* the link carries the recipe itself (not the photo), so the book stays private; made ahead so the share sheet opens on the tap */
+var link="";
+function makeLink(it){
+  link="";if(!window.CompressionStream)return;
+  var data=JSON.stringify({t:it.t,time:it.time,serves:it.serves,source:it.source,b:it.b.replace(/!\[[^\]]*\]\([^)]*\)/g,"").trim()});
+  new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer().then(function(buf){
+    if(cur!==it)return;
+    var bin="";new Uint8Array(buf).forEach(function(c){bin+=String.fromCharCode(c)});
+    link=new URL("share.html",location.href).href.split("#")[0]+"#"+btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  });
+}
+function share(){
+  if(!link){$("msg").textContent="Link isn't ready. Try again.";return}
+  var copy=function(){navigator.clipboard.writeText(link).then(function(){$("msg").textContent="Link copied."},function(){$("msg").textContent="Copy was blocked."})};
+  if(!navigator.share)return copy();
+  navigator.share({title:cur.t,url:link}).catch(function(e){if(e.name!=="AbortError")copy()});
 }
 function wake(){
   if(lock){lock.release();lock=null;$("wake").setAttribute("aria-pressed","false");return}
@@ -113,6 +131,7 @@ document.addEventListener("click",function(e){
     document.querySelectorAll(".tick li").forEach(function(li,i){li.classList.toggle("done",!!ticked[i])});
   }
   else if(t.id==="shop")shop();
+  else if(t.id==="share")share();
   else if(t.id==="wake")wake();
   else if(t.tagName==="LI"&&t.closest(".tick"))t.classList.toggle("done");
 });
